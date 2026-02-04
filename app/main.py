@@ -2,7 +2,7 @@ import argparse
 import os
 import sys
 
-from typing import Iterable, cast
+from typing import Iterable, cast, Callable
 from openai import OpenAI
 from openai.types.chat.chat_completion_tool_param import ChatCompletionToolParam
 from openai.types.chat.chat_completion_tool_message_param import ChatCompletionToolMessageParam
@@ -36,8 +36,12 @@ def read_tool(file_path: str) -> str:
         contents = file.read()
     return contents
 
+def write_tool(file_path: str, content: str) -> str:
+    with open(file_path, "w") as file:
+        file.write(content)
+    return f"Written to {file_path}"
 
-functions_map = {"Read": read_tool}
+functions_map: dict[str, Callable[..., str]] = {"Read": read_tool, "Write": write_tool}
 
 
 # Utility functions
@@ -84,6 +88,24 @@ def main():
             },
         ),
     )
+    
+    write_tool = ChatCompletionToolParam(
+        type="function",
+        function=FunctionDefinition(
+            name="Write",
+            description="Write content to a file",
+            parameters={
+                "file_path": {
+                    "type": "string",
+                    "description": "The path of the file to write to"
+                },
+                "content": {
+                    "type": "string",
+                    "description": "The content to write to the file"
+                }
+            }
+        )
+    )
 
     history: Iterable[ChatCompletionMessageParam] = [
         cast("ChatCompletionMessageParam", ChatCompletionUserMessageParam(role="user", content=args.p))
@@ -93,7 +115,7 @@ def main():
         raise RuntimeError("OPENROUTER_API_KEY is not set")
 
     client = OpenAI(api_key=API_KEY, base_url=BASE_URL)
-    tools = [read_tool]
+    tools = [read_tool, write_tool]
 
     reason = "continue"
     final_message = ""
