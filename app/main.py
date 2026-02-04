@@ -1,6 +1,7 @@
 import argparse
 import os
 import sys
+import subprocess
 
 from typing import Iterable, cast, Callable
 from openai import OpenAI
@@ -41,7 +42,12 @@ def write_tool(file_path: str, content: str) -> str:
         file.write(content)
     return f"Written to {file_path}"
 
-functions_map: dict[str, Callable[..., str]] = {"Read": read_tool, "Write": write_tool}
+def bash_tool(command: str) -> str:
+    output_bytes = subprocess.check_output([command], shell=True)
+    output_string = output_bytes.decode("utf-8")
+    return output_string
+
+functions_map: dict[str, Callable[..., str]] = {"Read": read_tool, "Write": write_tool, "Bash": bash_tool}
 
 
 # Utility functions
@@ -95,13 +101,35 @@ def main():
             name="Write",
             description="Write content to a file",
             parameters={
-                "file_path": {
-                    "type": "string",
-                    "description": "The path of the file to write to"
-                },
-                "content": {
-                    "type": "string",
-                    "description": "The content to write to the file"
+                "type": "object",
+                "required": ["file_path", "content"],
+                "properties": {    
+                    "file_path": {
+                        "type": "string",
+                        "description": "The path of the file to write to"
+                    },
+                    "content": {
+                        "type": "string",
+                        "description": "The content to write to the file"
+                    }
+                }
+            }
+        )
+    )
+
+    bash_tool = ChatCompletionToolParam(
+        type="function",
+        function=FunctionDefinition(
+            name="Bash",
+            description="Execute a shell command",
+            parameters={
+                "type": "object",
+                "required": ["command"],
+                "properties": {
+                    "command": {
+                        "type": "string",
+                        "description": "The command to execute"
+                    }
                 }
             }
         )
@@ -115,7 +143,7 @@ def main():
         raise RuntimeError("OPENROUTER_API_KEY is not set")
 
     client = OpenAI(api_key=API_KEY, base_url=BASE_URL)
-    tools = [read_tool, write_tool]
+    tools = [read_tool, write_tool, bash_tool]
 
     reason = "continue"
     final_message = ""
